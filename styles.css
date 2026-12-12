@@ -271,3 +271,90 @@ option{background:#16191e;color:var(--ink)}
 .badge.p1{background:rgba(234,179,8,.15);color:#facc15}
 .mon-table td,.mon-table th{vertical-align:top}
 .mon-table .mon-reason{white-space:normal;min-width:240px}
+
+/* ===== Popup detail LT ===== */
+.lt-link{
+  background:none;border:0;padding:6px 8px;margin:-6px -8px;min-height:36px;
+  color:var(--accent,#e8c58f);font:inherit;font-weight:600;cursor:pointer;
+  text-decoration:underline;text-underline-offset:3px;border-radius:8px;
+}
+.lt-link:hover,.lt-link:focus-visible{background:rgba(255,255,255,.08);outline:none}
+.modal-backdrop{
+  position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:rgba(5,8,14,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  opacity:0;pointer-events:none;transition:opacity .3s ease;
+}
+.modal-backdrop.open{opacity:1;pointer-events:auto}
+.modal{
+  width:min(900px,100%);max-height:86vh;display:flex;flex-direction:column;
+  border-radius:24px;padding:0;overflow:hidden;
+  transform:translateY(12px) scale(.98);transition:transform .35s cubic-bezier(.2,.8,.2,1);
+}
+.modal-backdrop.open .modal{transform:none}
+.modal-head{
+  display:flex;align-items:center;gap:12px;padding:18px 20px 14px;
+  border-bottom:1px solid var(--line);position:relative;
+}
+.modal-head h2{margin:0;flex:1;font-size:20px}
+.modal-grip{display:none}
+.modal-close{
+  width:44px;height:44px;border-radius:14px;border:1px solid var(--line);
+  background:rgba(255,255,255,.06);color:var(--ink);display:grid;place-items:center;cursor:pointer;
+}
+.modal-close svg{width:20px;height:20px}
+.modal-close:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
+.modal-body{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 20px 24px;overscroll-behavior:contain}
+.modal-open{overflow:hidden}
+.lt-summary{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;
+  margin-bottom:18px;
+}
+.lt-summary>div{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.lt-summary span{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.lt-summary b{display:block;font-weight:600;margin-top:3px;word-break:break-word}
+.lt-row{border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin-bottom:14px;background:rgba(255,255,255,.035)}
+.lt-row h3{margin:0 0 10px;font-size:15px;font-weight:600}
+.lt-row h3 small{color:var(--mut);font-weight:400}
+.lt-kv{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 18px}
+.lt-kv dt{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.lt-kv dd{margin:2px 0 0;font-size:14px;word-break:break-word}
+.lt-kv>div{min-width:0}
+
+/* ===== Tampilan ponsel / PWA ===== */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;overscroll-behavior-y:none}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+input,select,textarea{font-size:16px}
+@media (max-width:820px){
+  main{padding-top:calc(16px + env(safe-area-inset-top,0px))}
+  .top h1{font-size:22px;line-height:1.2}
+  .top p{font-size:12px}
+  .mon-toolbar{gap:8px}
+  .mon-search{min-width:0;flex:1 1 100%}
+  .mon-select{flex:1 1 100%}
+  .kpi b{font-size:26px}
+  .table-wrap table{min-width:720px}
+  .mon-table .mon-reason{min-width:200px}
+  .modal-backdrop{align-items:flex-end;padding:0}
+  .modal{
+    width:100%;max-height:92vh;max-height:92dvh;border-radius:24px 24px 0 0;
+    padding-bottom:env(safe-area-inset-bottom,0px);
+    transform:translateY(100%);transition:transform .38s cubic-bezier(.2,.8,.2,1);
+  }
+  .modal-backdrop.open .modal{transform:none}
+  .modal-grip{display:block;position:absolute;top:8px;left:50%;transform:translateX(-50%);width:44px;height:5px;border-radius:3px;background:var(--line)}
+  .modal-head{padding-top:22px}
+  .modal-body{padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
+  .lt-summary{grid-template-columns:1fr 1fr}
+  .lt-kv{grid-template-columns:1fr 1fr}
+  .lt-link{min-height:44px;padding:10px 12px;margin:-10px -12px}
+}
+@media (display-mode:standalone){
+  body{-webkit-user-select:none;user-select:none}
+  input,.mon-search{-webkit-user-select:text;user-select:text}
+  .nav{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-width:360px){
+  .nav a{font-size:11px}
+  .lt-summary,.lt-kv{grid-template-columns:1fr}
+}

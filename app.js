@@ -299,7 +299,7 @@ function renderMonTable() {
         </tr></thead>
         <tbody>
           ${list.slice(0, 300).map((g, n) => `<tr style="--i:${n}">
-            <td>${esc(g.lt)}</td><td>${esc(g.agency) || '-'}</td><td>${esc(g.slot) || '-'}</td>
+            <td><button type="button" class="lt-link" data-lt="${esc(g.lt)}">${esc(g.lt)}</button></td><td>${esc(g.agency) || '-'}</td><td>${esc(g.slot) || '-'}</td>
             <td>${esc(g.nopol) || '-'}</td><td>${esc(g.driver) || '-'}</td><td>${esc(g.sta) || '-'}</td>
             <td>${badges(g.status)}</td><td>${badges(g.prio)}</td>
             <td>${esc(g.lokasi) || '-'}</td><td>${esc(g.eta) || '-'}</td><td>${esc(g.lastLoc) || '-'}</td>
@@ -309,9 +309,15 @@ function renderMonTable() {
       </table>
     </div>
     <p class="sub" style="font-size:12px">${list.length} unit${list.length > 300 ? ' (300 ditampilkan)' : ''} · Sumber: Monitoring IB PKY DC</p>`;
+  box.querySelectorAll('.lt-link').forEach((b) => b.addEventListener('click', () => openLtModal(b.dataset.lt)));
 }
 
+let monHead = [];
+let monRawRows = [];
+
 function renderMonitoring(rows) {
+  monHead = rows[0].map(cleanHead);
+  monRawRows = rows.slice(1);
   monGroups = groupMonitoring(rows);
   const total = monGroups.length;
   const countOf = (v) => monGroups.filter((g) => g.status.includes(v)).length;
@@ -353,7 +359,65 @@ function renderMonitoring(rows) {
     <p class="sub" style="font-size:12px">Diperbarui ${updated}</p>`;
 }
 
+// ----- Popup detail LT -----
+function rowsForLt(lt) {
+  const iLT = monHead.indexOf('LT');
+  return monRawRows.filter((r) => String(r[iLT] ?? '').trim() === lt);
+}
+
+function openLtModal(lt) {
+  const modal = $('#lt-modal');
+  if (!modal) return;
+  const rows = rowsForLt(lt);
+  const g = monGroups.find((x) => x.lt === lt) || {};
+  $('#lt-title').textContent = `LT ${lt}`;
+  $('#lt-body').innerHTML = `
+    <div class="lt-summary">
+      <div><span>Rute</span><b>${esc(g.origin) || '-'} → ${esc(g.dest) || '-'}</b></div>
+      <div><span>Agency</span><b>${esc(g.agency) || '-'}</b></div>
+      <div><span>Slot</span><b>${esc(g.slot) || '-'}</b></div>
+      <div><span>Nopol</span><b>${esc(g.nopol) || '-'}</b></div>
+      <div><span>Driver</span><b>${esc(g.driver) || '-'}</b></div>
+      <div><span>Trip STA</span><b>${esc(g.sta) || '-'}</b></div>
+      <div><span>Status</span><b>${badges(g.status || [])}</b></div>
+      <div><span>Prioritas</span><b>${badges(g.prio || [])}</b></div>
+    </div>
+    ${rows.map((r, n) => {
+      const pairs = monHead
+        .map((h, i) => [h, mOk(r[i])])
+        .filter(([h, v]) => h && v);
+      return `<section class="lt-row">
+        <h3>Baris ${n + 1} <small>dari ${rows.length}</small></h3>
+        <dl class="lt-kv">
+          ${pairs.map(([h, v]) => `<div><dt>${esc(h)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+        </dl>
+      </section>`;
+    }).join('') || '<p class="sub">Tidak ada baris untuk LT ini.</p>'}`;
+  modal.classList.add('open');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('modal-open');
+  $('#lt-close').focus();
+}
+
+function closeLtModal() {
+  const modal = $('#lt-modal');
+  if (!modal || !modal.classList.contains('open')) return;
+  modal.classList.remove('open');
+  modal.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('modal-open');
+}
+
+function setupLtModal() {
+  const modal = $('#lt-modal');
+  if (!modal || modal.dataset.bound) return;
+  modal.dataset.bound = '1';
+  $('#lt-close').addEventListener('click', closeLtModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeLtModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLtModal(); });
+}
+
 function bindMonitoring() {
+  setupLtModal();
   const q = $('#mon-q');
   const st = $('#mon-status');
   if (q) q.addEventListener('input', () => { monFilter.q = q.value.trim(); renderMonTable(); });
