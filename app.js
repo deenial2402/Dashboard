@@ -86,6 +86,26 @@ document.addEventListener('pointermove', (e) => {
   g.style.setProperty('--my', `${e.clientY - r.top}px`);
 }, { passive: true });
 
+// Buka/tutup sub menu Performance
+const perfLink = $('[data-route="performance"]');
+const perfSub = $('#perf-sub');
+function setSubOpen(open) {
+  perfSub.classList.toggle('is-closed', !open);
+  perfLink.setAttribute('aria-expanded', String(open));
+  placeIndicator();
+}
+perfLink.addEventListener('click', (e) => {
+  const onPerf = currentRoute().startsWith('performance/');
+  if (onPerf) {
+    // Sudah di halaman Performance: cukup buka/tutup sub menu
+    e.preventDefault();
+    setSubOpen(perfSub.classList.contains('is-closed'));
+  } else {
+    // Pindah ke Performance dan pastikan sub menu terbuka
+    setSubOpen(true);
+  }
+});
+
 // Ciutkan menu samping (desktop)
 const wasCollapsed = (() => { try { return localStorage.getItem('pkydc-nav') === 'collapsed'; } catch { return false; } })();
 function applyCollapsed(on) {

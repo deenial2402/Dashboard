@@ -30,11 +30,12 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="12" width="8" height="9" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg>
       <span>Dashboard</span>
     </a>
-    <a href="#performance" data-route="performance">
+    <a href="#performance" data-route="performance" class="has-sub" aria-expanded="true" aria-controls="perf-sub">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19h18M6 15l4-4 3 3 5-6"/></svg>
       <span>Performance</span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
     </a>
-    <div class="sub-links">
+    <div class="sub-links" id="perf-sub">
       <a href="#performance/inbound" data-route="performance/inbound"><span>Inbound</span></a>
       <a href="#performance/outbound" data-route="performance/outbound"><span>Outbound</span></a>
     </div>
