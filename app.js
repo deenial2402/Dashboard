@@ -1,6 +1,10 @@
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt = new Intl.NumberFormat('id-ID');
-const pct = (n) => `${(n * 100).toFixed(1).replace('.', ',')}%`;
+const dec = (n) => n.toFixed(1).replace('.', ',');
+const pct = (n) => `${dec(n * 100)}`;
+const pad = (n) => String(n).padStart(2, '0');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // Data contoh. Ganti dengan sumber data Anda (API atau Google Sheets).
@@ -19,15 +23,15 @@ const perf = Object.fromEntries(SHIFTS.map((s) => [s, TEAMS.map((name) => {
   return { name, target, actual, late: Math.round(rnd() * 9) };
 })]));
 const alerts = [
-  { level: 'high', text: 'Stuck lebih dari 6 jam', meta: 'Tim Charlie · 14 paket' },
-  { level: 'mid', text: 'Keterlambatan outbound naik', meta: 'Shift 16-00 · 3 rute' },
-  { level: 'low', text: 'Data terakhir diperbarui', meta: 'Otomatis · 10 menit lalu' }
+  { level: 'high', text: 'Stuck lebih dari 6 jam', meta: 'Tim Charlie, 14 paket' },
+  { level: 'mid', text: 'Keterlambatan outbound naik', meta: 'Shift 16-00, 3 rute' },
+  { level: 'low', text: 'Data terakhir diperbarui', meta: 'Otomatis, 10 menit lalu' }
 ];
 
 const state = { shift: '08-16' };
 const titles = { dashboard: 'Dashboard', performance: 'Performance', report: 'Report', about: 'About' };
 
-function dashboard() {
+function viewDashboard() {
   const total = hourly.reduce((a, b) => a + b.unit, 0);
   const max = Math.max(...hourly.map((x) => x.unit));
   const rows = perf[state.shift];
@@ -37,27 +41,28 @@ function dashboard() {
   const high = alerts.filter((a) => a.level === 'high').length;
   return `
   <section class="hero glass">
+    <span class="edge" aria-hidden="true"></span>
     <div>
       <p class="label">Capaian shift ${state.shift}</p>
-      <p class="big">${pct(ach)}</p>
-      <p class="sub">${fmt.format(late)} keterlambatan tercatat</p>
+      <p class="big"><span data-count="${ach * 100}" data-dec="1">0</span><small>%</small></p>
+      <p class="sub"><span data-count="${late}">0</span> keterlambatan tercatat</p>
     </div>
     <div class="bars" role="img" aria-label="Jumlah unit per jam">
-      ${hourly.map((x) => `<span style="height:${Math.max(4, (x.unit / max) * 100)}%" title="${String(x.h).padStart(2, '0')}:00, ${x.unit} unit"></span>`).join('')}
+      ${hourly.map((x, i) => `<span class="${x.unit === max ? 'peak' : ''}" style="--i:${i};height:${Math.max(6, (x.unit / max) * 100)}%" data-tip="${pad(x.h)}:00, ${fmt.format(x.unit)} unit"></span>`).join('')}
     </div>
   </section>
   <section class="kpis">
-    <div><span>Total unit 24 jam</span><b>${fmt.format(total)}</b></div>
-    <div><span>Tim di bawah target</span><b>${under}</b></div>
-    <div><span>Peringatan tinggi</span><b>${high}</b></div>
+    <div class="kpi glass"><span>Total unit 24 jam</span><b data-count="${total}">0</b></div>
+    <div class="kpi glass"><span>Tim di bawah target</span><b data-count="${under}">0</b></div>
+    <div class="kpi glass ${high ? 'hot' : ''}"><span>Peringatan tinggi</span><b data-count="${high}">0</b></div>
   </section>
-  <section class="list">
+  <section class="list glass">
     <h2>Peringatan</h2>
-    ${alerts.map((a) => `<div class="row"><i class="dot ${a.level}"></i><div><p>${esc(a.text)}</p><small>${esc(a.meta)}</small></div></div>`).join('')}
+    ${alerts.map((a, i) => `<div class="row" style="--i:${i}"><i class="dot ${a.level}"></i><div><p>${esc(a.text)}</p><small>${esc(a.meta)}</small></div></div>`).join('')}
   </section>`;
 }
 
-function performance() {
+function viewPerformance() {
   const rows = perf[state.shift];
   return `
   <div class="toolbar">
@@ -69,13 +74,13 @@ function performance() {
     <table>
       <thead><tr><th>Tim</th><th>Target</th><th>Realisasi</th><th class="wide">Capaian</th><th>Terlambat</th></tr></thead>
       <tbody>
-        ${rows.map((r) => {
+        ${rows.map((r, i) => {
           const p = r.actual / r.target;
-          return `<tr>
+          return `<tr style="--i:${i}">
             <td>${esc(r.name)}</td>
             <td>${fmt.format(r.target)}</td>
             <td>${fmt.format(r.actual)}</td>
-            <td class="wide"><div class="bar ${p < 1 ? 'warn' : ''}"><i style="width:${Math.min(p, 1) * 100}%"></i></div><small>${pct(p)}</small></td>
+            <td class="wide"><div class="bar ${p < 1 ? 'warn' : ''}"><i style="width:${Math.min(p, 1) * 100}%"></i></div><small>${pct(p)}%</small></td>
             <td>${r.late}</td>
           </tr>`;
         }).join('')}
@@ -84,31 +89,30 @@ function performance() {
   </section>`;
 }
 
-function report() {
+function viewReport() {
   return `
   <section class="report glass">
     <p class="lead">Pilih shift dan tulis catatan, lalu unduh datanya dalam format CSV.</p>
     <div class="fields">
-      <label>Shift
+      <label class="field">Shift
         <select id="shift">${SHIFTS.map((s) => `<option value="${s}" ${s === state.shift ? 'selected' : ''}>${s}</option>`).join('')}</select>
       </label>
-      <label>Catatan
+      <label class="field">Catatan
         <textarea id="note" rows="3" placeholder="Tulis catatan untuk laporan ini"></textarea>
       </label>
     </div>
     <div class="actions">
       <button class="primary" id="export">Unduh CSV</button>
-      <span id="status" role="status"></span>
     </div>
   </section>`;
 }
 
-function about() {
+function viewAbout() {
   return `
-  <section class="about">
+  <section class="about glass">
     <p class="lead">Pulse menampilkan ringkasan operasional, performa tim, dan laporan dalam satu layar. Bisa dipasang di ponsel tanpa App Store.</p>
     <dl>
-      <div><dt>Versi</dt><dd>1.0.0</dd></div>
+      <div><dt>Versi</dt><dd>1.1.0</dd></div>
       <div><dt>Data</dt><dd>Contoh statis di app.js</dd></div>
       <div><dt>Pasang</dt><dd>Buka menu browser, lalu pilih Tambahkan ke layar utama</dd></div>
       <div><dt>Offline</dt><dd>Tampilan tersimpan di perangkat setelah kunjungan pertama</dd></div>
@@ -129,30 +133,90 @@ function exportCsv() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  $('#status').textContent = 'Laporan siap diunduh';
+  toast('Laporan siap diunduh');
 }
 
-const views = { dashboard, performance, report, about };
+function toast(msg) {
+  const t = Object.assign(document.createElement('div'), { className: 'toast glass', textContent: msg });
+  t.setAttribute('role', 'status');
+  $('#toasts').append(t);
+  setTimeout(() => {
+    t.classList.add('out');
+    t.addEventListener('animationend', () => t.remove(), { once: true });
+  }, 2600);
+}
 
-function render() {
-  const hash = location.hash.slice(1);
-  const route = views[hash] ? hash : 'dashboard';
-  document.querySelectorAll('[data-route]').forEach((a) => {
-    a.dataset.route === route ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+function countUp(el) {
+  const to = +el.dataset.count;
+  const d = +(el.dataset.dec || 0);
+  const show = (n) => (d ? dec(n) : fmt.format(Math.round(n)));
+  if (reduce) { el.textContent = show(to); return; }
+  const t0 = performance.now();
+  const step = (t) => {
+    const p = Math.min((t - t0) / 1100, 1);
+    el.textContent = show(to * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const nav = $('.nav');
+const indicator = $('.indicator');
+function placeIndicator() {
+  const a = $('[data-route][aria-current]');
+  if (!a) return;
+  const n = nav.getBoundingClientRect();
+  const r = a.getBoundingClientRect();
+  indicator.style.transform = `translate(${r.left - n.left - nav.clientLeft}px,${r.top - n.top - nav.clientTop}px)`;
+  indicator.style.width = `${r.width}px`;
+  indicator.style.height = `${r.height}px`;
+  indicator.style.opacity = 1;
+}
+
+const views = { dashboard: viewDashboard, performance: viewPerformance, report: viewReport, about: viewAbout };
+const currentRoute = () => (views[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard');
+
+function paint(route) {
+  $$('[data-route]').forEach((a) => {
+    if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
   $('#title').textContent = titles[route];
   $('#date').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  $('#view').innerHTML = views[route]();
+  const view = $('#view');
+  view.innerHTML = views[route]();
+  view.classList.remove('is-leaving');
   document.title = `${titles[route]} | Pulse`;
+  placeIndicator();
+  $$('[data-count]').forEach(countUp);
 }
+
+let ready = false;
+function go(route) {
+  if (!ready || reduce) { paint(route); ready = true; return; }
+  const view = $('#view');
+  view.classList.add('is-leaving');
+  setTimeout(() => paint(route), 220);
+}
+
+// Sorotan kaca yang mengikuti kursor
+document.addEventListener('pointermove', (e) => {
+  const g = e.target.closest?.('.glass');
+  if (!g) return;
+  const r = g.getBoundingClientRect();
+  g.style.setProperty('--mx', `${e.clientX - r.left}px`);
+  g.style.setProperty('--my', `${e.clientY - r.top}px`);
+}, { passive: true });
 
 document.addEventListener('click', (e) => {
   const s = e.target.closest('[data-shift]');
-  if (s) { state.shift = s.dataset.shift; render(); return; }
+  if (s) { state.shift = s.dataset.shift; go(currentRoute()); return; }
   if (e.target.closest('#export')) exportCsv();
 });
-addEventListener('hashchange', render);
-render();
+
+addEventListener('hashchange', () => go(currentRoute()));
+addEventListener('resize', placeIndicator);
+go(currentRoute());
 
 if ('serviceWorker' in navigator) {
   addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
