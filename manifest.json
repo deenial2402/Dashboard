@@ -1,6 +1,6 @@
 {
-  "name": "Pulse Operasional",
-  "short_name": "Pulse",
+  "name": "PKYDC",
+  "short_name": "PKYDC",
   "description": "Dashboard, performa, dan laporan operasional.",
   "start_url": "./",
   "scope": "./",
