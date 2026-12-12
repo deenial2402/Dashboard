@@ -2,12 +2,31 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const titles = { dashboard: 'Dashboard', performance: 'Performance', report: 'Report', about: 'About' };
+const titles = {
+  dashboard: 'Dashboard',
+  'performance/inbound': 'Performance · Inbound',
+  'performance/outbound': 'Performance · Outbound',
+  report: 'Report',
+  about: 'About'
+};
+
+// Alias: #performance otomatis membuka sub menu pertama (Inbound)
+const aliases = { performance: 'performance/inbound' };
+
+// Tab sub menu untuk tampilan mobile (di desktop tersedia di sidebar)
+const perfTabs = (route) => `
+  <div class="toolbar perf-tabs">
+    <nav class="seg" aria-label="Sub menu Performance">
+      <a href="#performance/inbound"${route === 'performance/inbound' ? ' aria-current="page"' : ''}>Inbound</a>
+      <a href="#performance/outbound"${route === 'performance/outbound' ? ' aria-current="page"' : ''}>Outbound</a>
+    </nav>
+  </div>`;
 
 // Isi konten setiap menu di sini. Saat ini masih kosong.
 const views = {
   dashboard: () => '',
-  performance: () => '',
+  'performance/inbound': () => perfTabs('performance/inbound'),
+  'performance/outbound': () => perfTabs('performance/outbound'),
   report: () => '',
   about: () => ''
 };
@@ -16,10 +35,16 @@ const shell = $('.app');
 const nav = $('.nav');
 const indicator = $('.indicator');
 const collapseBtn = $('.collapse');
-const currentRoute = () => (views[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard');
+const currentRoute = () => {
+  const raw = location.hash.slice(1);
+  const r = aliases[raw] || raw;
+  return views[r] ? r : 'dashboard';
+};
 
 function placeIndicator() {
-  const a = $('[data-route][aria-current]');
+  const all = [...$$('[data-route][aria-current]')].filter((el) => el.getClientRects().length);
+  // Utamakan item yang persis aktif; jika sub menu disembunyikan, pakai induknya (Performance)
+  const a = all.find((el) => el.getAttribute('aria-current') === 'page') || all[0];
   if (!a) return;
   const n = nav.getBoundingClientRect();
   const r = a.getBoundingClientRect();
@@ -30,8 +55,11 @@ function placeIndicator() {
 }
 
 function paint(route) {
+  const group = route.split('/')[0];
   $$('[data-route]').forEach((a) => {
-    if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
+    const r = a.dataset.route;
+    if (r === route) a.setAttribute('aria-current', 'page');
+    else if (r === group) a.setAttribute('aria-current', 'true');
     else a.removeAttribute('aria-current');
   });
   $('#title').textContent = titles[route];
