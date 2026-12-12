@@ -25,7 +25,7 @@ const perfTabs = (route) => `
 // Isi konten setiap menu di sini. Saat ini masih kosong.
 const views = {
   dashboard: () => '',
-  'performance/inbound': () => `${perfTabs('performance/inbound')}<div id="inbound-body"></div>`,
+  'performance/inbound': () => `${perfTabs('performance/inbound')}${inboundTabs()}<div id="inbound-body"></div>`,
   'performance/outbound': () => perfTabs('performance/outbound'),
   report: () => '',
   about: () => ''
@@ -68,7 +68,7 @@ function paint(route) {
   $('#view').classList.remove('is-leaving');
   document.title = `${titles[route]} | PKYDC`;
   placeIndicator();
-  if (route === 'performance/inbound') loadInbound();
+  if (route === 'performance/inbound') initInbound();
 }
 
 
@@ -104,6 +104,8 @@ function parseCSV(text) {
 // "1-Sep-2026" -> "2026-09-01"
 function isoDate(s) {
   const t = String(s ?? '').trim();
+  const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return iso[0];
   const sl = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (sl) return `${sl[3]}-${sl[2].padStart(2, '0')}-${sl[1].padStart(2, '0')}`;
   const m = t.match(/^(\d{1,2})-([A-Za-z]+)-(\d{4})$/);
@@ -198,23 +200,221 @@ function gvizToRows(data) {
   return [head, ...body];
 }
 
-async function loadInbound() {
+// ===== Inbound: tab Monitoring & Recap =====
+const MON = { sheetId: '15P4akeguUTYr1t8cBKHFqtcAzwbZ9ve0c_DYLJSsVoU', gid: 1390824113 };
+let inboundTab = 'monitoring';
+
+// Ambil baris dari Google Sheets (JSONP), jika gagal pakai file CSV lokal
+async function loadSheetRows(sheet, localFile) {
+  try {
+    return gvizToRows(await fetchSheetJsonp(sheet.sheetId, sheet.gid));
+  } catch (e1) {
+    try {
+      const res = await fetch(localFile, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${localFile} HTTP ${res.status}`);
+      return parseCSV((await res.text()).replace(/^\uFEFF/, ''));
+    } catch (e2) {
+      throw new Error(`${e1.message}; ${e2.message}`);
+    }
+  }
+}
+
+const cleanHead = (h) => String(h ?? '').replace(/\s+/g, ' ').trim();
+const showLoading = (box) => { box.innerHTML = `<div class="list glass"><p class="sub">Memuat data…</p></div>`; };
+const showError = (box, err) => {
+  box.innerHTML = `<div class="list glass">
+    <h2>Data belum bisa dimuat</h2>
+    <p class="sub">Pastikan sheet dapat diakses (Anyone with the link, Viewer), atau letakkan file CSV di folder data/. Detail: ${esc(err.message)}</p>
+  </div>`;
+};
+
+// ----- Monitoring: kelompokkan baris per LT -----
+const mOk = (v) => { const t = String(v ?? '').trim(); return t && !t.startsWith('#') ? t : ''; };
+
+function groupMonitoring(rows) {
+  const head = rows[0].map(cleanHead);
+  const at = (name) => head.findIndex((h) => h === name || h.startsWith(name));
+  const c = {
+    lt: at('LT'), origin: at('Origin'), dest: at('Destinasi'), agency: at('Agency'), slot: at('Slot'),
+    nopol: at('Nopol'), driver: at('Driver Name'), sta: at('Trip STA'), status: at('Status'),
+    prio: at('Ticket Category'), lokasi: at('Lokasi'), eta: at('ETA'), lastLoc: at('Last Loc'),
+    reason: at('Detail Reason'), state: at('Statuss'),
+  };
+  const map = new Map();
+  for (const r of rows.slice(1)) {
+    const lt = mOk(r[c.lt]);
+    if (!lt) continue;
+    if (!map.has(lt)) map.set(lt, []);
+    map.get(lt).push(r);
+  }
+  const pick = (list, i) => { for (const r of list) { const v = mOk(r[i]); if (v) return v; } return ''; };
+  const uniq = (list, i) => [...new Set(list.map((r) => mOk(r[i])).filter(Boolean))];
+  return [...map].map(([lt, list]) => ({
+    lt,
+    origin: pick(list, c.origin), dest: pick(list, c.dest), agency: pick(list, c.agency),
+    slot: pick(list, c.slot), nopol: pick(list, c.nopol), driver: pick(list, c.driver),
+    sta: pick(list, c.sta), lokasi: pick(list, c.lokasi), eta: pick(list, c.eta),
+    lastLoc: pick(list, c.lastLoc), reason: pick(list, c.reason),
+    status: uniq(list, c.status), prio: uniq(list, c.prio), state: uniq(list, c.state),
+  }));
+}
+
+let monGroups = [];
+let monFilter = { q: '', status: 'all' };
+
+const badgeClass = (v) => {
+  const t = v.toLowerCase();
+  if (t === 'alert') return 'alert';
+  if (t === 'potential late') return 'pl';
+  if (t === 'miss') return 'miss';
+  if (t === 'open') return 'open';
+  if (t === 'solved') return 'solved';
+  if (t === 'p0') return 'p0';
+  if (t === 'p1') return 'p1';
+  return '';
+};
+const badges = (arr) => arr.map((v) => `<span class="badge ${badgeClass(v)}">${esc(v)}</span>`).join('') || '-';
+
+function monMatches(g) {
+  if (monFilter.status !== 'all' && !g.status.includes(monFilter.status)) return false;
+  if (!monFilter.q) return true;
+  const hay = [g.lt, g.driver, g.nopol, g.agency, g.lokasi, g.origin, g.dest].join(' ').toLowerCase();
+  return hay.includes(monFilter.q.toLowerCase());
+}
+
+function renderMonTable() {
+  const list = monGroups.filter(monMatches);
+  const box = $('#mon-table');
+  if (!box) return;
+  if (!list.length) {
+    box.innerHTML = `<div class="list glass"><p class="sub">Tidak ada data yang cocok dengan filter.</p></div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="table-wrap glass">
+      <table class="mon-table">
+        <thead><tr>
+          <th>LT</th><th>Agency</th><th>Slot</th><th>Nopol</th><th>Driver</th><th>Trip STA</th>
+          <th>Status</th><th>Prioritas</th><th>Lokasi</th><th>ETA</th><th>Last Loc</th><th>Detail Reason</th><th>Ticket</th>
+        </tr></thead>
+        <tbody>
+          ${list.slice(0, 300).map((g, n) => `<tr style="--i:${n}">
+            <td>${esc(g.lt)}</td><td>${esc(g.agency) || '-'}</td><td>${esc(g.slot) || '-'}</td>
+            <td>${esc(g.nopol) || '-'}</td><td>${esc(g.driver) || '-'}</td><td>${esc(g.sta) || '-'}</td>
+            <td>${badges(g.status)}</td><td>${badges(g.prio)}</td>
+            <td>${esc(g.lokasi) || '-'}</td><td>${esc(g.eta) || '-'}</td><td>${esc(g.lastLoc) || '-'}</td>
+            <td class="mon-reason">${esc(g.reason) || '-'}</td><td>${badges(g.state)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+    <p class="sub" style="font-size:12px">${list.length} unit${list.length > 300 ? ' (300 ditampilkan)' : ''} · Sumber: Monitoring IB PKY DC</p>`;
+}
+
+function renderMonitoring(rows) {
+  monGroups = groupMonitoring(rows);
+  const total = monGroups.length;
+  const countOf = (v) => monGroups.filter((g) => g.status.includes(v)).length;
+  const statuses = [...new Set(monGroups.flatMap((g) => g.status))].sort();
+  const openCount = monGroups.filter((g) => g.state.includes('Open')).length;
+  const max = Math.max(1, ...statuses.map(countOf));
+  const updated = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+  if (!total) {
+    return `<div class="list glass"><h2>Belum ada data monitoring</h2>
+      <p class="sub">Sheet "Monitoring Unit" belum berisi baris data. Periksa formula dan sumber data di sheet tersebut.</p></div>`;
+  }
+  return `
+    <div class="kpis">
+      <div class="kpi glass"><span>Total unit</span><b>${fmt(total)}</b></div>
+      <div class="kpi glass"><span>Alert</span><b>${fmt(countOf('Alert'))}</b></div>
+      <div class="kpi glass"><span>Potential Late</span><b>${fmt(countOf('Potential Late'))}</b></div>
+      <div class="kpi glass"><span>Miss</span><b>${fmt(countOf('Miss'))}</b></div>
+      <div class="kpi glass"><span>Open</span><b>${fmt(openCount)}</b></div>
+    </div>
+    <div class="list glass">
+      <h2>Ringkasan Status</h2>
+      ${statuses.map((st, i) => `
+        <div class="row" style="--i:${i}">
+          <span class="dot ${st === 'Miss' ? 'high' : 'mid'}"></span>
+          <div style="flex:1"><p>${esc(st)}</p><small>${fmt(countOf(st))} unit</small>
+            <div class="bar ${st === 'Miss' ? 'warn' : ''}" style="margin-top:8px"><i style="transform:scaleX(${(countOf(st) / max).toFixed(3)})"></i></div>
+          </div>
+        </div>`).join('')}
+    </div>
+    <div class="mon-toolbar">
+      <input id="mon-q" class="mon-search" type="search" placeholder="Cari LT, driver, nopol, agency, lokasi…" value="${esc(monFilter.q)}">
+      <select id="mon-status" class="mon-select" aria-label="Filter status">
+        <option value="all">Semua status</option>
+        ${statuses.map((st) => `<option value="${esc(st)}"${monFilter.status === st ? ' selected' : ''}>${esc(st)}</option>`).join('')}
+      </select>
+    </div>
+    <div id="mon-table"></div>
+    <p class="sub" style="font-size:12px">Diperbarui ${updated}</p>`;
+}
+
+function bindMonitoring() {
+  const q = $('#mon-q');
+  const st = $('#mon-status');
+  if (q) q.addEventListener('input', () => { monFilter.q = q.value.trim(); renderMonTable(); });
+  if (st) st.addEventListener('change', () => { monFilter.status = st.value; renderMonTable(); });
+  renderMonTable();
+}
+
+async function loadMonitoring() {
+  const tab = 'monitoring';
   const box = $('#inbound-body');
   if (!box) return;
-  box.innerHTML = `<div class="list glass"><p class="sub">Memuat data inbound…</p></div>`;
+  showLoading(box);
   try {
-    const data = await fetchSheetJsonp(INBOUND.sheetId, INBOUND.gid);
-    const rows = gvizToRows(data);
+    const rows = await loadSheetRows(MON, 'data/monitoring.csv');
+    if (!$('#inbound-body') || inboundTab !== tab) return;
+    $('#inbound-body').innerHTML = renderMonitoring(rows);
+    bindMonitoring();
+  } catch (err) {
+    if (!$('#inbound-body') || inboundTab !== tab) return;
+    showError($('#inbound-body'), err);
+  }
+}
+
+async function loadRecap() {
+  const tab = 'recap';
+  const box = $('#inbound-body');
+  if (!box) return;
+  showLoading(box);
+  try {
+    const rows = await loadSheetRows(INBOUND, 'data/inbound.csv');
     if (rows.length < 2) throw new Error('sheet kosong');
-    if (!$('#inbound-body')) return;
+    if (!$('#inbound-body') || inboundTab !== tab) return;
     $('#inbound-body').innerHTML = renderInbound(summarizeInbound(rows));
   } catch (err) {
-    if (!$('#inbound-body')) return;
-    $('#inbound-body').innerHTML = `<div class="list glass">
-      <h2>Data belum bisa dimuat</h2>
-      <p class="sub">Pastikan spreadsheet dibagikan sebagai "Anyone with the link" (Viewer). Detail: ${esc(err.message)}</p>
-    </div>`;
+    if (!$('#inbound-body') || inboundTab !== tab) return;
+    showError($('#inbound-body'), err);
   }
+}
+
+const inboundTabs = () => `
+  <div class="toolbar inbound-tabs">
+    <nav class="seg" aria-label="Tab Inbound">
+      <button type="button" data-inbound-tab="monitoring" aria-pressed="${inboundTab === 'monitoring'}">Monitoring</button>
+      <button type="button" data-inbound-tab="recap" aria-pressed="${inboundTab === 'recap'}">Recap</button>
+    </nav>
+  </div>`;
+
+function initInbound() {
+  $$('[data-inbound-tab]').forEach((b) => {
+    b.addEventListener('click', () => {
+      inboundTab = b.dataset.inboundTab;
+      $$('[data-inbound-tab]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      loadInboundTab();
+    });
+  });
+  loadInboundTab();
+}
+
+function loadInboundTab() {
+  if (inboundTab === 'recap') loadRecap();
+  else loadMonitoring();
 }
 
 let ready = false;

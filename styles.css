@@ -246,3 +246,28 @@ option{background:#16191e;color:var(--ink)}
   .sub-links,.chev{display:none}
   .perf-tabs{display:inline-flex}
 }
+
+/* Monitoring */
+.mon-toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.mon-search,.mon-select{
+  padding:10px 14px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(255,255,255,.06);color:var(--ink);font:inherit;outline:none;
+  transition:border-color .3s,background .3s;
+}
+.mon-search{flex:1;min-width:200px}
+.mon-search:focus,.mon-select:focus{border-color:var(--accent-line);background:rgba(255,255,255,.1)}
+.mon-select option{background:#1b1d22;color:var(--ink)}
+.badge{
+  display:inline-block;padding:3px 9px;margin:1px 3px 1px 0;border-radius:999px;
+  font-size:12px;font-weight:600;white-space:nowrap;
+  background:rgba(255,255,255,.1);color:var(--ink);
+}
+.badge.alert{background:rgba(249,115,22,.18);color:#fb923c}
+.badge.pl{background:rgba(234,179,8,.18);color:#facc15}
+.badge.miss{background:rgba(239,68,68,.18);color:#f87171}
+.badge.open{background:rgba(59,130,246,.18);color:#60a5fa}
+.badge.solved{background:rgba(34,197,94,.18);color:#4ade80}
+.badge.p0{background:rgba(239,68,68,.15);color:#f87171}
+.badge.p1{background:rgba(234,179,8,.15);color:#facc15}
+.mon-table td,.mon-table th{vertical-align:top}
+.mon-table .mon-reason{white-space:normal;min-width:240px}

@@ -1,4 +1,4 @@
-const CACHE = 'pkydc-v8';
+const CACHE = 'pkydc-v11';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -16,7 +16,10 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   // Data dari luar (Google Sheets) selalu diambil dari jaringan, tidak di-cache
-  if (new URL(e.request.url).origin !== self.location.origin) return;
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+  // File data/ selalu diambil dari jaringan agar tidak basi
+  if (url.pathname.includes('/data/')) return;
   e.respondWith(
     caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
       const copy = res.clone();
