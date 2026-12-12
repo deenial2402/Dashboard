@@ -25,7 +25,7 @@ const perfTabs = (route) => `
 // Isi konten setiap menu di sini. Saat ini masih kosong.
 const views = {
   dashboard: () => '',
-  'performance/inbound': () => perfTabs('performance/inbound'),
+  'performance/inbound': () => `${perfTabs('performance/inbound')}<div id="inbound-body"></div>`,
   'performance/outbound': () => perfTabs('performance/outbound'),
   report: () => '',
   about: () => ''
@@ -68,6 +68,127 @@ function paint(route) {
   $('#view').classList.remove('is-leaving');
   document.title = `${titles[route]} | PKYDC`;
   placeIndicator();
+  if (route === 'performance/inbound') loadInbound();
+}
+
+
+// ===== Sub menu Inbound: data dari Google Spreadsheet =====
+// Spreadsheet harus bisa dilihat siapa saja yang punya link (Share > Anyone with the link > Viewer)
+const INBOUND = { sheetId: '13P-pG2bKRDpTLDZhPkykEK26WWtNg-Kr6idFQoOCJ0g', gid: 0 };
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7, agu: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12 };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (s) => parseInt(String(s ?? '').replace(/[^\d-]/g, ''), 10) || 0;
+const fmt = (n) => n.toLocaleString('id-ID');
+
+// Parser CSV sederhana (mendukung tanda kutip dan baris baru di dalam sel)
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+      } else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+// "1-Sep-2026" -> "2026-09-01"
+function isoDate(s) {
+  const m = String(s ?? '').trim().match(/^(\d{1,2})-([A-Za-z]+)-(\d{4})$/);
+  if (!m) return null;
+  const mo = MONTHS[m[2].slice(0, 3).toLowerCase()];
+  return mo ? `${m[3]}-${String(mo).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+}
+
+function summarizeInbound(rows) {
+  const head = rows[0].map((h) => h.replace(/\s+/g, ' ').trim());
+  const col = (name) => head.findIndex((h) => h.startsWith(name));
+  const iId = col('LT'), iDate = col('Date Input'), iTo = col('TO Qty'), iPar = col('Parcel Qty'), iSt = col('Status Standard');
+  const total = { trip: 0, to: 0, parcel: 0 };
+  const status = {};
+  const byDate = {};
+  for (const r of rows.slice(1)) {
+    if (!(r[iId] || '').trim()) continue;
+    const d = isoDate(r[iDate]) || 'Tidak diketahui';
+    const st = (r[iSt] || '').trim() || 'Lainnya';
+    const to = num(r[iTo]), par = num(r[iPar]);
+    total.trip++; total.to += to; total.parcel += par;
+    status[st] = (status[st] || 0) + 1;
+    byDate[d] ??= { trip: 0, to: 0, parcel: 0, st: {} };
+    byDate[d].trip++; byDate[d].to += to; byDate[d].parcel += par;
+    byDate[d].st[st] = (byDate[d].st[st] || 0) + 1;
+  }
+  return { total, status, byDate };
+}
+
+function renderInbound({ total, status, byDate }) {
+  const order = ['Early', 'Ontime', 'Late', 'Convoy'];
+  const stKeys = Object.keys(status).sort((a, b) => (order.indexOf(a) + 99 * (order.indexOf(a) < 0)) - (order.indexOf(b) + 99 * (order.indexOf(b) < 0)));
+  const dates = Object.keys(byDate).sort((a, b) => (a === 'Tidak diketahui') - (b === 'Tidak diketahui') || (a < b ? 1 : -1));
+  const max = Math.max(1, ...stKeys.map((k) => status[k]));
+  const updated = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  return `
+    <div class="kpis">
+      <div class="kpi glass"><span>Total trip</span><b>${fmt(total.trip)}</b></div>
+      <div class="kpi glass"><span>Total TO Qty</span><b>${fmt(total.to)}</b></div>
+      <div class="kpi glass"><span>Total Parcel Qty</span><b>${fmt(total.parcel)}</b></div>
+    </div>
+    <div class="list glass">
+      <h2>Status Standard</h2>
+      ${stKeys.map((k, i) => `
+        <div class="row" style="--i:${i}">
+          <span class="dot ${k === 'Late' ? 'high' : 'mid'}"></span>
+          <div style="flex:1"><p>${esc(k)}</p><small>${fmt(status[k])} trip</small>
+            <div class="bar ${k === 'Late' ? 'warn' : ''}" style="margin-top:8px"><i style="transform:scaleX(${(status[k] / max).toFixed(3)})"></i></div>
+          </div>
+        </div>`).join('')}
+    </div>
+    <div class="table-wrap glass">
+      <table>
+        <thead><tr><th>Tanggal</th><th>Trip</th><th>TO Qty</th><th>Parcel Qty</th><th>Early</th><th>Ontime</th><th>Late</th></tr></thead>
+        <tbody>
+          ${dates.map((d, i) => {
+            const v = byDate[d];
+            return `<tr style="--i:${i}">
+              <td>${d === 'Tidak diketahui' ? d : esc(d)}</td>
+              <td>${fmt(v.trip)}</td><td>${fmt(v.to)}</td><td>${fmt(v.parcel)}</td>
+              <td>${fmt(v.st.Early || 0)}</td><td>${fmt(v.st.Ontime || 0)}</td><td>${fmt(v.st.Late || 0)}</td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+    <p class="sub" style="font-size:12px">Diperbarui ${updated} · Sumber: Inbound - Palangka Raya DC</p>`;
+}
+
+async function loadInbound() {
+  const box = $('#inbound-body');
+  if (!box) return;
+  box.innerHTML = `<div class="list glass"><p class="sub">Memuat data inbound…</p></div>`;
+  try {
+    const url = `https://docs.google.com/spreadsheets/d/${INBOUND.sheetId}/gviz/tq?tqx=out:csv&gid=${INBOUND.gid}`;
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = parseCSV(await res.text());
+    if (!rows.length) throw new Error('Sheet kosong');
+    if (!$('#inbound-body')) return;
+    $('#inbound-body').innerHTML = renderInbound(summarizeInbound(rows));
+  } catch (err) {
+    if (!$('#inbound-body')) return;
+    $('#inbound-body').innerHTML = `<div class="list glass">
+      <h2>Data belum bisa dimuat</h2>
+      <p class="sub">Pastikan spreadsheet dibagikan sebagai "Anyone with the link" (Viewer). Detail: ${esc(err.message)}</p>
+    </div>`;
+  }
 }
 
 let ready = false;
