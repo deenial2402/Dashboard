@@ -216,6 +216,34 @@ document.addEventListener('click', (e) => {
 
 addEventListener('hashchange', () => go(currentRoute()));
 addEventListener('resize', placeIndicator);
+
+// Ciutkan menu samping (desktop)
+const shell = $('.app');
+const collapseBtn = $('.collapse');
+const wasCollapsed = (() => { try { return localStorage.getItem('pulse-nav') === 'collapsed'; } catch { return false; } })();
+function applyCollapsed(on) {
+  shell.classList.toggle('is-collapsed', on);
+  collapseBtn.setAttribute('aria-expanded', String(!on));
+  collapseBtn.setAttribute('aria-label', on ? 'Perluas menu' : 'Ciutkan menu');
+}
+function toggleNav() {
+  const on = !shell.classList.contains('is-collapsed');
+  shell.classList.add('is-moving');
+  applyCollapsed(on);
+  try { localStorage.setItem('pulse-nav', on ? 'collapsed' : 'open'); } catch {}
+  // Ikuti pergerakan lebar menu sampai animasi selesai agar indikator tetap pas
+  const t0 = performance.now();
+  const tick = (t) => {
+    placeIndicator();
+    if (t - t0 < 700) requestAnimationFrame(tick);
+    else shell.classList.remove('is-moving');
+  };
+  requestAnimationFrame(tick);
+}
+collapseBtn.addEventListener('click', toggleNav);
+applyCollapsed(wasCollapsed);
+$$('[data-route]').forEach((a) => { a.title = a.textContent.trim(); });
+
 go(currentRoute());
 
 if ('serviceWorker' in navigator) {
