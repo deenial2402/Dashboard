@@ -1,4 +1,4 @@
-const CACHE = 'pkydc-v7';
+const CACHE = 'pkydc-v8';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', (e) => {

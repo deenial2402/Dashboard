@@ -103,7 +103,10 @@ function parseCSV(text) {
 
 // "1-Sep-2026" -> "2026-09-01"
 function isoDate(s) {
-  const m = String(s ?? '').trim().match(/^(\d{1,2})-([A-Za-z]+)-(\d{4})$/);
+  const t = String(s ?? '').trim();
+  const sl = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (sl) return `${sl[3]}-${sl[2].padStart(2, '0')}-${sl[1].padStart(2, '0')}`;
+  const m = t.match(/^(\d{1,2})-([A-Za-z]+)-(\d{4})$/);
   if (!m) return null;
   const mo = MONTHS[m[2].slice(0, 3).toLowerCase()];
   return mo ? `${m[3]}-${String(mo).padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
@@ -170,16 +173,39 @@ function renderInbound({ total, status, byDate }) {
     <p class="sub" style="font-size:12px">Diperbarui ${updated} · Sumber: Inbound - Palangka Raya DC</p>`;
 }
 
+// Ambil data via JSONP (tag <script>), sehingga tidak terkena pembatasan CORS
+function fetchSheetJsonp(sheetId, gid) {
+  return new Promise((resolve, reject) => {
+    const cb = 'gviz_' + Math.random().toString(36).slice(2);
+    const script = document.createElement('script');
+    const done = () => { clearTimeout(timer); delete window[cb]; script.remove(); };
+    const timer = setTimeout(() => { done(); reject(new Error('waktu habis')); }, 15000);
+    window[cb] = (data) => { done(); resolve(data); };
+    script.onerror = () => { done(); reject(new Error('gagal memuat sheet')); };
+    script.src = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json;responseHandler:${cb}&headers=1&gid=${gid}`;
+    document.head.appendChild(script);
+  });
+}
+
+// Ubah respons gviz menjadi array baris (baris pertama = header)
+function gvizToRows(data) {
+  if (data.status !== 'ok') {
+    const e = (data.errors || [])[0] || {};
+    throw new Error(e.detailed_message || e.message || 'sheet tidak bisa dibaca (periksa berbagi)');
+  }
+  const head = data.table.cols.map((c) => c.label || '');
+  const body = data.table.rows.map((r) => r.c.map((c) => (c ? (c.f ?? (c.v == null ? '' : String(c.v))) : '')));
+  return [head, ...body];
+}
+
 async function loadInbound() {
   const box = $('#inbound-body');
   if (!box) return;
   box.innerHTML = `<div class="list glass"><p class="sub">Memuat data inbound…</p></div>`;
   try {
-    const url = `https://docs.google.com/spreadsheets/d/${INBOUND.sheetId}/gviz/tq?tqx=out:csv&gid=${INBOUND.gid}`;
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rows = parseCSV(await res.text());
-    if (!rows.length) throw new Error('Sheet kosong');
+    const data = await fetchSheetJsonp(INBOUND.sheetId, INBOUND.gid);
+    const rows = gvizToRows(data);
+    if (rows.length < 2) throw new Error('sheet kosong');
     if (!$('#inbound-body')) return;
     $('#inbound-body').innerHTML = renderInbound(summarizeInbound(rows));
   } catch (err) {
