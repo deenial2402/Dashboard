@@ -1,4 +1,4 @@
-const CACHE = 'pkydc-v13';
+const CACHE = 'pkydc-v15';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

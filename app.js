@@ -407,11 +407,76 @@ function closeLtModal() {
   document.body.classList.remove('modal-open');
 }
 
+// ----- Notifikasi singkat -----
+function showToast(msg) {
+  const box = $('#toasts');
+  if (!box) return;
+  const t = document.createElement('div');
+  t.className = 'toast glass';
+  t.textContent = msg;
+  box.appendChild(t);
+  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 450); }, 2600);
+}
+
+// ----- Simpan popup LT sebagai gambar -----
+let html2canvasPromise = null;
+function loadHtml2canvas() {
+  if (window.html2canvas) return Promise.resolve(window.html2canvas);
+  if (!html2canvasPromise) {
+    html2canvasPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+      s.onload = () => resolve(window.html2canvas);
+      s.onerror = () => { html2canvasPromise = null; reject(new Error('gagal memuat library gambar')); };
+      document.head.appendChild(s);
+    });
+  }
+  return html2canvasPromise;
+}
+
+async function captureLtModal() {
+  const btn = $('#lt-shot');
+  const lt = ($('#lt-title')?.textContent || 'LT').replace(/[^\w-]+/g, '_');
+  if (btn) btn.disabled = true;
+  // Salinan di luar layar: seluruh isi tampil penuh (tidak terpotong scroll)
+  const wrap = document.createElement('div');
+  wrap.className = 'capture-wrap';
+  wrap.innerHTML = `<div class="capture-head"><h2>${esc($('#lt-title')?.textContent || 'Detail LT')}</h2>
+    <small>PKYDC · ${esc(new Date().toLocaleString('id-ID'))}</small></div>
+    ${$('#lt-body').innerHTML}`;
+  document.body.appendChild(wrap);
+  try {
+    const h2c = await loadHtml2canvas();
+    const canvas = await h2c(wrap, { backgroundColor: '#141a26', scale: 2, useCORS: true, logging: false });
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('gagal membuat gambar');
+    const file = new File([blob], `LT-${lt}.png`, { type: 'image/png' });
+    // Di ponsel: bagikan / simpan ke galeri. Di desktop: unduh berkas.
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
+      try { await navigator.share({ files: [file], title: `Detail ${lt}` }); }
+      catch (e) { if (e.name !== 'AbortError') throw e; }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+    showToast('Gambar detail LT tersimpan');
+  } catch (err) {
+    showToast(`Gagal menyimpan gambar: ${err.message}`);
+  } finally {
+    wrap.remove();
+    if (btn) btn.disabled = false;
+  }
+}
+
 function setupLtModal() {
   const modal = $('#lt-modal');
   if (!modal || modal.dataset.bound) return;
   modal.dataset.bound = '1';
   $('#lt-close').addEventListener('click', closeLtModal);
+  $('#lt-shot').addEventListener('click', captureLtModal);
   modal.addEventListener('click', (e) => { if (e.target === modal) closeLtModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLtModal(); });
 }
